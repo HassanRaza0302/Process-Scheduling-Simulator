@@ -1,6 +1,7 @@
 import flet as ft
 
 from frontend import theme as t
+from frontend.workload import sample_workload
 from frontend.components.navigation import navigation
 from frontend.components.simulator import simulator_view
 from frontend.components.comparison import comparison_view
@@ -14,13 +15,7 @@ def main(page: ft.Page):
     page.padding = 0
     page.spacing = 0
 
-    processes = [
-        {"pid": 1, "arrival": 0, "burst": 8, "priority": 3},
-        {"pid": 2, "arrival": 1, "burst": 4, "priority": 1},
-        {"pid": 3, "arrival": 2, "burst": 6, "priority": 4},
-        {"pid": 4, "arrival": 3, "burst": 2, "priority": 2},
-        {"pid": 5, "arrival": 4, "burst": 3, "priority": 0},
-    ]
+    processes = sample_workload()
 
     settings = {
         "algorithm": "FCFS",

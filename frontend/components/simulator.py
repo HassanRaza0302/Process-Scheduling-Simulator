@@ -1,6 +1,7 @@
 import flet as ft
 
 from frontend import theme as t
+from frontend.components.process_editor import process_editor
 from frontend.backend_client import (
     run_algorithm,
     SimulationError,
@@ -54,6 +55,13 @@ def simulator_view(page, processes, settings):
 
     def execute(e):
         nonlocal result
+
+        if not processes:
+            message.value = "Add at least one process."
+            result = None
+            build()
+            page.update()
+            return
 
         try:
             q = settings.get("quantum", 2)
@@ -111,60 +119,20 @@ def simulator_view(page, processes, settings):
             ),
         )
 
-    def process_table():
-        rows = []
+    def workload_changed():
+        nonlocal result
 
-        def cell(value, width=80, header=False):
-            return ft.Container(
-                width=width,
-                alignment=ft.Alignment.CENTER_RIGHT,
-                content=text(
-                    value,
-                    12 if header else 14,
-                    t.SECONDARY if header else t.TEXT,
-                    mono=not header,
-                ),
-            )
+        result = None
+        message.value = ""
 
-        rows.append(
-            ft.Row(
-                spacing=10,
-                controls=[
-                    ft.Container(
-                        width=75,
-                        content=caption("Process"),
-                    ),
-                    cell("Arrival", 65, True),
-                    cell("Burst", 60, True),
-                    cell("Priority", 65, True),
-                ],
-            )
-        )
+        build()
+        page.update()
 
-        rows.append(divider())
-
-        for p in processes:
-            rows.append(
-                ft.Row(
-                    spacing=10,
-                    controls=[
-                        ft.Container(
-                            width=75,
-                            content=process_label(p["pid"]),
-                        ),
-                        cell(p["arrival"], 65),
-                        cell(p["burst"], 60),
-                        cell(p["priority"], 65),
-                    ],
-                )
-            )
-
-        return ft.Column(
-            spacing=13,
-            controls=rows,
-            scroll=ft.ScrollMode.AUTO,
-            height=220,
-        )
+    editor = process_editor(
+        page,
+        processes,
+        workload_changed,
+    )
 
     def timeline():
         if result is None:
@@ -369,12 +337,7 @@ def simulator_view(page, processes, settings):
             ft.Column(
                 spacing=15,
                 controls=[
-                    heading("Processes"),
-                    caption(
-                        f"{len(processes)} processes in workload"
-                    ),
-                    divider(),
-                    process_table(),
+                    editor,
                     divider(),
                     caption("Scheduling algorithm"),
                     algorithm_selector,
