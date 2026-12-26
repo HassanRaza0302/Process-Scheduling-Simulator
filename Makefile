@@ -9,7 +9,7 @@ TEST_DIR := tests
 
 .RECIPEPREFIX := >
 
-MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation request response
+MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation request response ipc
 
 OBJECTS := $(addprefix $(BUILD)/,$(addsuffix .o,$(MODULES)))
 
@@ -21,7 +21,7 @@ TEST_OBJECTS := $(addsuffix .o,$(TESTS))
 
 .PHONY: all test clean rebuild
 
-all: $(TESTS)
+all: $(BUILD)/scheduler $(TESTS)
 >@echo "Backend compilation completed."
 
 $(BUILD):
@@ -61,3 +61,16 @@ rebuild:
 
 -include $(OBJECTS:.o=.d)
 -include $(TEST_OBJECTS:.o=.d)
+
+$(BUILD)/scheduler: $(BUILD)/main.o $(OBJECTS)
+>$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
+
+-include $(BUILD)/main.d
+
+.PHONY: integration check
+
+integration: $(BUILD)/scheduler
+>python3 -m unittest discover -s tests -p "integration_test.py" -v
+
+check: test integration
+>@echo "All backend and integration tests passed."
