@@ -41,4 +41,6 @@ void calculate_metrics(Process processes[], int count,
 bool run_fcfs(Process processes[], int count,
               ScheduleResult *result);
 
+bool run_sjf(Process processes[], int count, ScheduleResult *result);
+
 #endif
