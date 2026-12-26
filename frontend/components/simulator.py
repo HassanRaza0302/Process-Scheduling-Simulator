@@ -4,6 +4,7 @@ import flet as ft
 
 from frontend.playback import PlaybackEngine
 from frontend.components.ready_queue import ready_queue
+from frontend.components.mlfq_queues import mlfq_queues
 from frontend.components.process_monitor import process_monitor
 from frontend.components.playback_controls import playback_controls
 from frontend.components.timeline import animated_timeline
@@ -53,7 +54,10 @@ def simulator_view(page, processes, settings):
 
         if engine is not None and not engine.finished:
             queue_area.visible = True
-            queue_area.content = ready_queue(engine)
+            if engine.algorithm == "MLFQ":
+                queue_area.content = mlfq_queues(engine)
+            else:
+                queue_area.content = ready_queue(engine)
         else:
             queue_area.visible = False
             queue_area.content = None
