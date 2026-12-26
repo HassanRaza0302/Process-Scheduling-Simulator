@@ -32,6 +32,10 @@ def simulator_view(page, processes, settings):
     root = ft.Column(spacing=0)
 
     selected = settings.get("algorithm", "FCFS")
+    priority_mode = settings.get(
+        "priority_mode", "nonpreemptive"
+    )
+    aging_enabled = settings.get("aging_interval", 0) > 0
     result = None
     engine = None
     timeline_area = ft.Container()
@@ -135,6 +139,117 @@ def simulator_view(page, processes, settings):
 
     message = text("", 13, t.ERROR)
 
+    aging_interval = ft.TextField(
+        label="Aging interval",
+        value=str(settings.get("aging_interval", 0) or 5),
+        width=140,
+        height=46,
+        text_size=14,
+        color=t.TEXT,
+        border_color=t.BORDER,
+        focused_border_color=t.ACCENT,
+        bgcolor=t.SURFACE,
+    )
+
+    def change_priority_mode(mode):
+        nonlocal priority_mode, result
+
+        if priority_mode == mode:
+            return
+
+        stop_playback()
+        priority_mode = mode
+        result = None
+        message.value = ""
+        build()
+        page.update()
+
+    def toggle_aging(e):
+        nonlocal aging_enabled, result
+
+        stop_playback()
+        aging_enabled = bool(e.control.value)
+        result = None
+        message.value = ""
+        build()
+        page.update()
+
+    def priority_mode_button(key, label):
+        active = priority_mode == key
+
+        return ft.Container(
+            padding=8,
+            border_radius=4,
+            bgcolor=t.ACCENT_DARK if active else t.SURFACE,
+            on_click=lambda e: change_priority_mode(key),
+            content=text(
+                label,
+                12,
+                t.ACCENT if active else t.SECONDARY,
+                active,
+            ),
+        )
+
+    def priority_controls():
+        if selected != "Priority":
+            return ft.Container(visible=False)
+
+        aging_interval.visible = aging_enabled
+
+        descriptions = {
+            "nonpreemptive":
+                "The running process finishes first.",
+            "preemptive":
+                "Higher priority can interrupt execution.",
+            "rr":
+                "Equal priorities share CPU time.",
+        }
+
+        return ft.Column(
+            spacing=8,
+            controls=[
+                caption("Priority mode"),
+                ft.Row(
+                    spacing=5,
+                    wrap=True,
+                    controls=[
+                        priority_mode_button(
+                            "nonpreemptive",
+                            "Non-preemptive",
+                        ),
+                        priority_mode_button(
+                            "preemptive",
+                            "Preemptive",
+                        ),
+                        priority_mode_button(
+                            "rr",
+                            "Round Robin",
+                        ),
+                    ],
+                ),
+                caption(descriptions[priority_mode]),
+                ft.Row(
+                    spacing=10,
+                    wrap=True,
+                    controls=[
+                        ft.Checkbox(
+                            label="Aging",
+                            value=aging_enabled,
+                            active_color=t.ACCENT,
+                            on_change=toggle_aging,
+                        ),
+                        aging_interval,
+                    ],
+                ),
+                ft.Container(
+                    visible=aging_enabled,
+                    content=caption(
+                        "Waiting improves priority at each interval."
+                    ),
+                ),
+            ],
+        )
+
     def choose_algorithm(key):
         nonlocal selected, result
 
@@ -142,7 +257,10 @@ def simulator_view(page, processes, settings):
         selected = key
         settings["algorithm"] = key
 
-        quantum.visible = key == "RR"
+        quantum.visible = (
+            key == "RR"
+            or (key == "Priority" and priority_mode == "rr")
+        )
         result = None
         message.value = ""
 
@@ -168,20 +286,43 @@ def simulator_view(page, processes, settings):
 
         try:
             q = settings.get("quantum", 2)
+            interval = 0
+            field_name = "quantum"
 
-            if selected == "RR":
+            if selected == "RR" or (
+                selected == "Priority"
+                and priority_mode == "rr"
+            ):
                 q = int(quantum.value)
 
-                if q <= 0:
+                if not 1 <= q <= 2147483647:
                     raise ValueError
 
-                settings["quantum"] = q
+            if selected == "Priority" and aging_enabled:
+                field_name = "aging interval"
+                interval = int(aging_interval.value)
+
+                if not 1 <= interval <= 2147483647:
+                    raise ValueError
+
+            options = {}
+
+            if selected == "Priority":
+                options["priority_mode"] = priority_mode
+                options["aging_interval"] = interval
 
             result = run_algorithm(
                 selected,
                 processes,
                 quantum=q,
+                **options,
             )
+
+            settings["quantum"] = q
+
+            if selected == "Priority":
+                settings["priority_mode"] = priority_mode
+                settings["aging_interval"] = interval
 
             engine = PlaybackEngine(result)
             engine.play()
@@ -193,7 +334,10 @@ def simulator_view(page, processes, settings):
 
         except (ValueError, TypeError):
             result = None
-            message.value = "Enter a positive integer for the quantum."
+            message.value = (
+                f"Enter a whole number from 1 to 2147483647 "
+                f"for the {field_name}."
+            )
 
         except SimulationError as error:
             result = None
@@ -428,6 +572,14 @@ def simulator_view(page, processes, settings):
         )
 
     def build():
+        quantum.visible = (
+            selected == "RR"
+            or (
+                selected == "Priority"
+                and priority_mode == "rr"
+            )
+        )
+
         set_editor_locked(
             engine is not None and engine.playing
         )
@@ -451,6 +603,7 @@ def simulator_view(page, processes, settings):
                     divider(),
                     caption("Scheduling algorithm"),
                     algorithm_selector,
+                    priority_controls(),
                     quantum,
                     ft.Row(
                         spacing=10,

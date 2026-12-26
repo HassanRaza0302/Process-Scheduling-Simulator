@@ -20,6 +20,8 @@ def main(page: ft.Page):
     settings = {
         "algorithm": "FCFS",
         "quantum": 2,
+        "priority_mode": "nonpreemptive",
+        "aging_interval": 0,
     }
 
     header = ft.Container()
@@ -56,6 +58,8 @@ def main(page: ft.Page):
                 page,
                 processes,
                 settings["quantum"],
+                priority_mode=settings["priority_mode"],
+                aging_interval=settings["aging_interval"],
             )
 
         else:

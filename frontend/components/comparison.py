@@ -17,7 +17,30 @@ from frontend.components.playback_controls import (
 )
 
 
-def comparison_view(page, processes, quantum=2):
+def comparison_view(
+    page,
+    processes,
+    quantum=2,
+    priority_mode="nonpreemptive",
+    aging_interval=0,
+):
+    priority_names = {
+        "nonpreemptive": "Non-preemptive",
+        "preemptive": "Preemptive",
+        "rr": "Round Robin",
+    }
+
+    priority_label = priority_names.get(
+        priority_mode,
+        priority_mode,
+    )
+
+    aging_label = (
+        f"Aging every {aging_interval} units"
+        if aging_interval > 0
+        else "Aging off"
+    )
+
 
     if not processes:
         return ft.Container(
@@ -30,7 +53,12 @@ def comparison_view(page, processes, quantum=2):
         )
 
     try:
-        data = compare_all(processes, quantum)
+        data = compare_all(
+            processes,
+            quantum,
+            priority_mode=priority_mode,
+            aging_interval=aging_interval,
+        )
         engine = ComparisonPlayback(data)
 
     except (SimulationError, ValueError) as error:
@@ -657,6 +685,8 @@ def comparison_view(page, processes, quantum=2):
             caption(f"{len(processes)} processes"),
             caption(f"{engine.total_time} time units"),
             caption(f"RR quantum {quantum}"),
+            caption(f"Priority: {priority_label}"),
+            caption(aging_label),
         ],
     )
 
