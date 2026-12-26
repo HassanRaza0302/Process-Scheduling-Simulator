@@ -1,4 +1,9 @@
+import asyncio
+
 import flet as ft
+
+from frontend.playback import PlaybackEngine
+from frontend.components.timeline import animated_timeline
 
 from frontend import theme as t
 from frontend.components.process_editor import process_editor
@@ -24,6 +29,67 @@ def simulator_view(page, processes, settings):
 
     selected = settings.get("algorithm", "FCFS")
     result = None
+    engine = None
+    timeline_area = ft.Container()
+
+    def stop_playback():
+        nonlocal engine
+
+        if engine is not None:
+            engine.pause()
+
+        engine = None
+        settings["playback_token"] = None
+
+    def refresh_timeline():
+        if engine is None:
+            timeline_area.content = ft.Container(
+                height=140,
+                bgcolor=t.BACKGROUND,
+                border_radius=4,
+                alignment=ft.Alignment.CENTER,
+                content=text(
+                    "Run the simulation to view CPU execution.",
+                    14,
+                    t.SECONDARY,
+                ),
+            )
+            return
+
+        available = page.width or 1450
+
+        if available >= 1050:
+            width = max(480, int(available - 485))
+        else:
+            width = max(420, int(available - 100))
+
+        timeline_area.content = animated_timeline(
+            engine, width
+        )
+
+    async def animate(active_engine, token):
+        while (
+            active_engine is engine
+            and active_engine.playing
+            and settings.get("playback_token") is token
+        ):
+            await asyncio.sleep(active_engine.delay)
+
+            if (
+                active_engine is not engine
+                or settings.get("playback_token") is not token
+                or not active_engine.playing
+            ):
+                return
+
+            active_engine.tick()
+
+            if active_engine.finished:
+                build()
+            else:
+                refresh_timeline()
+
+            page.update()
 
     quantum = ft.TextField(
         label="Quantum",
@@ -43,6 +109,7 @@ def simulator_view(page, processes, settings):
     def choose_algorithm(key):
         nonlocal selected, result
 
+        stop_playback()
         selected = key
         settings["algorithm"] = key
 
@@ -54,7 +121,14 @@ def simulator_view(page, processes, settings):
         page.update()
 
     def execute(e):
-        nonlocal result
+        nonlocal result, engine
+
+        if editor_busy():
+            message.value = "Finish process editing before running."
+            page.update()
+            return
+
+        stop_playback()
 
         if not processes:
             message.value = "Add at least one process."
@@ -80,6 +154,12 @@ def simulator_view(page, processes, settings):
                 quantum=q,
             )
 
+            engine = PlaybackEngine(result)
+            engine.play()
+
+            token = object()
+            settings["playback_token"] = token
+
             message.value = ""
 
         except (ValueError, TypeError):
@@ -93,9 +173,13 @@ def simulator_view(page, processes, settings):
         build()
         page.update()
 
+        if engine is not None and engine.playing:
+            page.run_task(animate, engine, token)
+
     def reset(e):
         nonlocal result
 
+        stop_playback()
         result = None
         message.value = ""
 
@@ -122,117 +206,18 @@ def simulator_view(page, processes, settings):
     def workload_changed():
         nonlocal result
 
+        stop_playback()
         result = None
         message.value = ""
 
         build()
         page.update()
 
-    editor = process_editor(
+    editor, set_editor_locked, editor_busy = process_editor(
         page,
         processes,
         workload_changed,
     )
-
-    def timeline():
-        if result is None:
-            return ft.Container(
-                height=112,
-                bgcolor=t.BACKGROUND,
-                border_radius=4,
-                alignment=ft.Alignment.CENTER,
-                content=text(
-                    "Run the simulation to view CPU execution.",
-                    14,
-                    t.SECONDARY,
-                ),
-            )
-
-        available = page.width or 1450
-
-        width = max(560, int(available - 520))
-        unit = width / result["total_time"]
-
-        blocks = []
-        ruler = []
-
-        for block in result["timeline"]:
-            pid = block["pid"]
-            start = block["start"]
-            end = block["end"]
-
-            block_width = (end - start) * unit
-
-            blocks.append(
-                ft.Container(
-                    left=start * unit,
-                    top=0,
-                    width=max(1, block_width - 1),
-                    height=55,
-                    border_radius=2,
-                    bgcolor=t.process_color(pid),
-                    alignment=ft.Alignment.CENTER,
-                    content=(
-                        text(
-                            f"P{pid}" if pid else "Idle",
-                            13,
-                            "#111820" if pid else t.TEXT,
-                            True,
-                            True,
-                        )
-                        if block_width >= 30 else None
-                    ),
-                )
-            )
-
-        total = result["total_time"]
-
-        step = max(1, (total + 11) // 12)
-
-        for tick in range(0, total, step):
-            if tick != 0 and total - tick < step:
-                continue
-
-            ruler.append(
-                ft.Container(
-                    left=max(0, tick * unit - 4),
-                    top=0,
-                    content=text(
-                        tick, 12, t.SECONDARY, mono=True
-                    ),
-                )
-            )
-
-        ruler.append(
-            ft.Container(
-                right=0,
-                top=0,
-                content=text(
-                    total, 12, t.TEXT, mono=True
-                ),
-            )
-        )
-
-        return ft.Row(
-            scroll=ft.ScrollMode.AUTO,
-            controls=[
-                ft.Column(
-                    spacing=7,
-                    controls=[
-                        ft.Stack(
-                            width=width,
-                            height=55,
-                            controls=blocks,
-                        ),
-                        ft.Stack(
-                            width=width,
-                            height=23,
-                            controls=ruler,
-                        ),
-                    ],
-                ),
-            ],
-        )
 
     def statistics():
         values = [
@@ -247,7 +232,7 @@ def simulator_view(page, processes, settings):
         for title, key in values:
             value = "--"
 
-            if result is not None:
+            if result is not None and engine is not None and engine.finished:
                 value = f"{result[key]:.2f}"
 
                 if key == "cpu_utilization":
@@ -270,7 +255,7 @@ def simulator_view(page, processes, settings):
         )
 
     def result_table():
-        if result is None:
+        if result is None or engine is None or not engine.finished:
             return caption(
                 "Process timings will appear after execution."
             )
@@ -324,6 +309,12 @@ def simulator_view(page, processes, settings):
         )
 
     def build():
+        set_editor_locked(
+            engine is not None and engine.playing
+        )
+
+        refresh_timeline()
+
         algorithm_selector = ft.Row(
             spacing=7,
             wrap=True,
@@ -369,7 +360,7 @@ def simulator_view(page, processes, settings):
                 controls=[
                     heading(t.ALGORITHM_NAMES[selected]),
                     caption("CPU execution timeline"),
-                    timeline(),
+                    timeline_area,
                     divider(),
                     statistics(),
                     divider(),

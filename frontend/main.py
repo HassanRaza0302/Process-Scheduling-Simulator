@@ -41,6 +41,7 @@ def main(page: ft.Page):
     page.add(shell)
 
     def change_view(key):
+        settings["playback_token"] = None
         page.on_resize = None
 
         header.content = navigation(key, change_view)

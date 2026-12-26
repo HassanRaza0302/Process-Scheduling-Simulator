@@ -1,283 +1,371 @@
 import flet as ft
 
 from frontend import theme as t
-
-from frontend.workload import (
-    sample_workload,
-    next_pid,
-    save_process,
-    remove_process,
-)
-
 from frontend.components.common import (
     text,
     caption,
     divider,
     process_label,
-    action_button,
+)
+
+from frontend.workload import (
+    next_pid,
+    save_process,
+    remove_process,
+    sample_workload,
 )
 
 
 def process_editor(page, processes, on_change):
-
     root = ft.Column(spacing=10)
-    editing_pid = None
 
-    def input_field(label, value):
-        return ft.TextField(
-            label=label,
-            value=str(value),
-            expand=True,
-            height=46,
-            text_size=14,
-            color=t.TEXT,
-            border_color=t.BORDER,
-            focused_border_color=t.ACCENT,
+    mode = "list"
+    target = None
+    locked = False
+
+    def button(label, action, danger=False):
+        return ft.Container(
+            padding=7,
+            border_radius=4,
             bgcolor=t.SURFACE,
-            border_radius=5,
+            content=text(
+                label,
+                13,
+                t.ERROR if danger else t.ACCENT,
+                True,
+            ),
+            on_click=lambda e: action() if not locked else None,
         )
 
-    pid = input_field("PID", next_pid(processes))
-    arrival = input_field("Arrival", 0)
-    burst = input_field("Burst", 1)
-    priority = input_field("Priority", 1)
+    def open_view(name, pid=None):
+        nonlocal mode, target
 
-    feedback = text("", 12, t.ERROR)
-    feedback.visible = False
+        if locked:
+            return
 
-    def show_error(message):
-        feedback.value = str(message)
-        feedback.visible = True
+        mode = name
+        target = pid
+
+        render()
         page.update()
 
-    def clear_form():
-        nonlocal editing_pid
+    def changed():
+        nonlocal mode, target
 
-        editing_pid = None
+        mode = "list"
+        target = None
 
-        pid.value = str(next_pid(processes))
-        arrival.value = "0"
-        burst.value = "1"
-        priority.value = "1"
+        render()
+        on_change()
 
-        feedback.value = ""
-        feedback.visible = False
+    def form():
+        editing = mode == "edit"
 
-    def save(e):
-        try:
-            save_process(
-                processes,
-                pid.value,
-                arrival.value,
-                burst.value,
-                priority.value,
-                editing_pid,
+        data = next(
+            (p for p in processes if p["pid"] == target),
+            {},
+        )
+
+        fields = [
+            ft.TextField(
+                label=label,
+                value=str(data.get(key, default)),
+                expand=True,
+                height=46,
+                text_size=14,
+                color=t.TEXT,
+                bgcolor=t.SURFACE,
+                border_color=t.BORDER,
+                focused_border_color=t.ACCENT,
+                border_radius=5,
             )
+            for label, key, default in [
+                ("PID", "pid", next_pid(processes)),
+                ("Arrival", "arrival", 0),
+                ("Burst", "burst", 1),
+                ("Priority", "priority", 1),
+            ]
+        ]
 
-            clear_form()
-            build()
-            on_change()
+        error = text("", 12, t.ERROR)
+        error.visible = False
 
-        except ValueError as error:
-            show_error(error)
+        def save():
+            try:
+                save_process(
+                    processes,
+                    *(field.value for field in fields),
+                    editing_pid=target,
+                )
 
-    def edit(process):
-        nonlocal editing_pid
+            except ValueError as exc:
+                error.value = str(exc)
+                error.visible = True
+                page.update()
+                return
 
-        editing_pid = process["pid"]
+            changed()
 
-        pid.value = str(process["pid"])
-        arrival.value = str(process["arrival"])
-        burst.value = str(process["burst"])
-        priority.value = str(process["priority"])
+        return [
+            text(
+                f"Edit P{target}" if editing else "Add process",
+                16,
+                t.TEXT,
+                True,
+            ),
+            ft.Row(
+                controls=fields[:2],
+                spacing=8,
+            ),
+            ft.Row(
+                controls=fields[2:],
+                spacing=8,
+            ),
+            error,
+            ft.Row(
+                controls=[
+                    button(
+                        "Save changes" if editing
+                        else "Add process",
+                        save,
+                    ),
+                    button(
+                        "Cancel",
+                        lambda: open_view(
+                            "manage" if editing else "list"
+                        ),
+                    ),
+                ],
+            ),
+        ]
 
-        feedback.visible = False
+    def confirmation():
+        labels = {
+            "delete": (
+                f"Delete P{target}?",
+                "Delete",
+            ),
+            "clear": (
+                "Clear all processes?",
+                "Clear all",
+            ),
+            "sample": (
+                "Replace this workload with the sample?",
+                "Replace",
+            ),
+        }
 
-        build()
-        page.update()
+        question, label = labels[mode]
 
-    def delete(process_id):
-        try:
-            remove_process(processes, process_id)
-            clear_form()
-            build()
-            on_change()
+        def confirm():
+            if mode == "delete":
+                remove_process(processes, target)
 
-        except ValueError as error:
-            show_error(error)
+            elif mode == "clear":
+                processes.clear()
 
-    def cancel(e):
-        clear_form()
-        build()
-        page.update()
+            elif mode == "sample":
+                processes[:] = sample_workload()
 
-    def clear_all(e):
-        processes.clear()
-        clear_form()
-        build()
-        on_change()
+            changed()
 
-    def load_sample(e):
-        processes[:] = sample_workload()
-        clear_form()
-        build()
-        on_change()
+        return [
+            text(question, 16, t.TEXT, True),
+            caption(
+                "This will reset the current simulation."
+            ),
+            ft.Row(
+                controls=[
+                    button(
+                        "Cancel",
+                        lambda: open_view("manage"),
+                    ),
+                    button(label, confirm, True),
+                ],
+            ),
+        ]
 
-    def icon_action(icon, color, callback, tooltip):
+    def icon(symbol, color, name, pid):
         return ft.IconButton(
-            icon=icon,
+            icon=symbol,
             icon_color=color,
             icon_size=17,
-            tooltip=tooltip,
             width=30,
             height=30,
             padding=3,
-            on_click=callback,
+            tooltip=f"{name.title()} P{pid}",
+            on_click=lambda e: open_view(name, pid),
         )
 
-    def cell(value, width, header=False):
-        return ft.Container(
-            width=width,
-            alignment=ft.Alignment.CENTER,
-            content=text(
-                value,
-                12 if header else 13,
-                t.SECONDARY if header else t.TEXT,
-                mono=not header,
-            ),
-        )
+    def table_row(process, manage):
+        header = process is None
+        cells = []
 
-    def process_row(process):
-        selected = editing_pid == process["pid"]
+        columns = [
+            ("pid", "PID"),
+            ("arrival", "Arrival"),
+            ("burst", "Burst"),
+            ("priority", "Priority"),
+        ]
+
+        for key, title in columns:
+            if header:
+                content = caption(title)
+
+            elif key == "pid":
+                content = process_label(process[key])
+
+            else:
+                content = text(
+                    process[key],
+                    13,
+                    mono=True,
+                )
+
+            cells.append(
+                ft.Container(
+                    expand=True,
+                    alignment=(
+                        ft.Alignment.CENTER_LEFT
+                        if key == "pid"
+                        else ft.Alignment.CENTER
+                    ),
+                    content=content,
+                )
+            )
+
+        if manage:
+            if header:
+                actions = caption("Actions")
+            else:
+                actions = ft.Row(
+                    spacing=0,
+                    controls=[
+                        icon(
+                            ft.Icons.EDIT_OUTLINED,
+                            t.SECONDARY,
+                            "edit",
+                            process["pid"],
+                        ),
+                        icon(
+                            ft.Icons.DELETE_OUTLINE,
+                            t.ERROR,
+                            "delete",
+                            process["pid"],
+                        ),
+                    ],
+                )
+
+            cells.append(
+                ft.Container(
+                    width=62,
+                    content=actions,
+                )
+            )
 
         return ft.Container(
-            bgcolor=t.ACCENT_DARK if selected else None,
-            border_radius=4,
-            padding=2,
+            height=22 if header else 32,
             content=ft.Row(
-                spacing=4,
-                controls=[
-                    ft.Container(
-                        width=64,
-                        content=process_label(process["pid"]),
-                    ),
-                    cell(process["arrival"], 48),
-                    cell(process["burst"], 43),
-                    cell(process["priority"], 48),
-                    icon_action(
-                        ft.Icons.EDIT_OUTLINED,
-                        t.SECONDARY,
-                        lambda e, p=process: edit(p),
-                        "Edit process",
-                    ),
-                    icon_action(
-                        ft.Icons.DELETE_OUTLINE,
-                        t.ERROR,
-                        lambda e, key=process["pid"]: delete(key),
-                        "Remove process",
-                    ),
-                ],
+                spacing=2,
+                controls=cells,
             ),
         )
 
-    def build():
+    def render():
+        if mode in ("add", "edit"):
+            root.controls = form()
+            return
+
+        if mode in ("delete", "clear", "sample"):
+            root.controls = confirmation()
+            return
+
+        manage = mode == "manage"
+
+        title = (
+            "Edit processes"
+            if manage
+            else f"Processes ({len(processes)})"
+        )
+
+        controls = [
+            text(title, 15, t.TEXT, True),
+            ft.Container(expand=True),
+        ]
+
+        if locked:
+            controls.append(
+                caption("Playback active")
+            )
+
+        elif manage:
+            controls.append(
+                button(
+                    "Done",
+                    lambda: open_view("list"),
+                )
+            )
+
+        else:
+            controls.extend([
+                button(
+                    "+ Add",
+                    lambda: open_view("add"),
+                ),
+                button(
+                    "Edit list",
+                    lambda: open_view("manage"),
+                ),
+            ])
+
         rows = [
-            process_row(process)
+            table_row(process, manage)
             for process in processes
         ]
 
-        if not rows:
-            rows = [
-                ft.Container(
-                    padding=12,
-                    content=caption("No processes added."),
-                )
-            ]
-
-        header = ft.Row(
-            spacing=4,
-            controls=[
-                cell("PID", 64, True),
-                cell("Arrival", 48, True),
-                cell("Burst", 43, True),
-                cell("Priority", 48, True),
-                cell("Actions", 64, True),
-            ],
-        )
-
-        form_actions = [
-            action_button(
-                "Save changes" if editing_pid is not None
-                else "Add process",
-                ft.Icons.CHECK if editing_pid is not None
-                else ft.Icons.ADD,
-                save,
-                primary=True,
-            )
-        ]
-
-        if editing_pid is not None:
-            form_actions.append(
-                action_button(
-                    "Cancel",
-                    ft.Icons.CLOSE,
-                    cancel,
-                )
-            )
-
         root.controls = [
             ft.Row(
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                controls=[
-                    text(
-                        f"Processes ({len(processes)})",
-                        16,
-                        t.TEXT,
-                        True,
-                    ),
-                    ft.Row(
-                        tight=True,
-                        spacing=4,
-                        controls=[
-                            icon_action(
-                                ft.Icons.REPLAY,
-                                t.ACCENT,
-                                load_sample,
-                                "Load sample processes",
-                            ),
-                            icon_action(
-                                ft.Icons.DELETE_SWEEP_OUTLINED,
-                                t.ERROR,
-                                clear_all,
-                                "Clear all processes",
-                            ),
-                        ],
-                    ),
-                ],
+                spacing=5,
+                controls=controls,
             ),
-            ft.Row(
-                spacing=8,
-                controls=[pid, arrival],
-            ),
-            ft.Row(
-                spacing=8,
-                controls=[burst, priority],
-            ),
-            ft.Row(
-                spacing=8,
-                controls=form_actions,
-            ),
-            feedback,
             divider(),
-            header,
+            table_row(None, manage),
             ft.Column(
-                height=155,
+                height=170,
                 spacing=1,
                 scroll=ft.ScrollMode.AUTO,
-                controls=rows,
+                controls=rows or [
+                    caption("No processes yet. Select + Add.")
+                ],
             ),
         ]
 
-    build()
+        if manage:
+            root.controls.append(
+                ft.Row(
+                    controls=[
+                        button(
+                            "Load sample",
+                            lambda: open_view("sample"),
+                        ),
+                        button(
+                            "Clear all",
+                            lambda: open_view("clear"),
+                            True,
+                        ),
+                    ],
+                )
+            )
 
-    return root
+    def set_locked(value):
+        nonlocal locked, mode, target
+
+        if locked != value:
+            locked = value
+            mode = "list"
+            target = None
+            render()
+
+    render()
+
+    return root, set_locked, lambda: mode != "list"
