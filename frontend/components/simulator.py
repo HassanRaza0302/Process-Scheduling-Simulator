@@ -3,6 +3,7 @@ import asyncio
 import flet as ft
 
 from frontend.playback import PlaybackEngine
+from frontend.components.process_monitor import process_monitor
 from frontend.components.playback_controls import playback_controls
 from frontend.components.timeline import animated_timeline
 
@@ -32,6 +33,9 @@ def simulator_view(page, processes, settings):
     result = None
     engine = None
     timeline_area = ft.Container()
+    monitor_area = ft.Container()
+    statistics_area = ft.Container()
+    monitor_title = heading("Process timings")
 
     def stop_playback():
         nonlocal engine
@@ -44,6 +48,15 @@ def simulator_view(page, processes, settings):
 
     def refresh_timeline():
         sync_controls()
+
+        if engine is not None and not engine.finished:
+            monitor_title.value = "Live process monitor"
+            monitor_area.content = process_monitor(engine)
+            statistics_area.content = live_statistics()
+        else:
+            monitor_title.value = "Process timings"
+            monitor_area.content = result_table()
+            statistics_area.content = statistics()
 
         if engine is None:
             timeline_area.content = ft.Container(
@@ -268,6 +281,50 @@ def simulator_view(page, processes, settings):
         can_play=controls_available,
     )
 
+    def live_statistics():
+        snapshot = engine.process_snapshot()
+
+        running = engine.running_pid()
+
+        ready = sum(
+            1 for p in snapshot
+            if p["state"] == "Ready"
+        )
+
+        completed = sum(
+            1 for p in snapshot
+            if p["state"] == "Terminated"
+        )
+
+        utilization = engine.cpu_utilization()
+
+        return ft.Row(
+            spacing=20,
+            wrap=True,
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            controls=[
+                metric(
+                    "Running",
+                    f"P{running}" if running else "Idle",
+                    t.process_color(running)
+                    if running else t.SECONDARY,
+                ),
+                metric(
+                    "Ready",
+                    str(ready),
+                ),
+                metric(
+                    "Completed",
+                    f"{completed} / {len(snapshot)}",
+                    t.ACCENT,
+                ),
+                metric(
+                    "CPU utilization",
+                    f"{utilization:.1f}%",
+                ),
+            ],
+        )
+
     def statistics():
         values = [
             ("Avg. waiting", "average_waiting"),
@@ -412,10 +469,10 @@ def simulator_view(page, processes, settings):
                     timeline_area,
                     toolbar,
                     divider(),
-                    statistics(),
+                    statistics_area,
                     divider(),
-                    heading("Process timings"),
-                    result_table(),
+                    monitor_title,
+                    monitor_area,
                 ],
             )
         )
