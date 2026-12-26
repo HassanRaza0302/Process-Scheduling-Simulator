@@ -9,11 +9,11 @@ TEST_DIR := tests
 
 .RECIPEPREFIX := >
 
-MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation request response ipc priority_rr
+MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation request response ipc priority_rr priority_policy
 
 OBJECTS := $(addprefix $(BUILD)/,$(addsuffix .o,$(MODULES)))
 
-TEST_NAMES := process fcfs sjf srtn priority rr mlfq simulation request response priority_preemptive priority_rr
+TEST_NAMES := process fcfs sjf srtn priority rr mlfq simulation request response priority_preemptive priority_rr priority_policy
 
 TESTS := $(addprefix $(BUILD)/,$(addsuffix _test,$(TEST_NAMES)))
 
