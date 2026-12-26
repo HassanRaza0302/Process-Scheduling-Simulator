@@ -227,12 +227,6 @@ def animated_timeline(engine, width):
         controls=[
             indicators,
             chart,
-            ft.ProgressBar(
-                value=engine.progress,
-                height=3,
-                color=t.ACCENT,
-                bgcolor=t.BORDER,
-            ),
             caption(engine.status_message()),
         ],
     )

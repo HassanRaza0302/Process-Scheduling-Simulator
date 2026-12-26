@@ -3,6 +3,7 @@ import asyncio
 import flet as ft
 
 from frontend.playback import PlaybackEngine
+from frontend.components.playback_controls import playback_controls
 from frontend.components.timeline import animated_timeline
 
 from frontend import theme as t
@@ -42,6 +43,8 @@ def simulator_view(page, processes, settings):
         settings["playback_token"] = None
 
     def refresh_timeline():
+        sync_controls()
+
         if engine is None:
             timeline_area.content = ft.Container(
                 height=140,
@@ -219,6 +222,52 @@ def simulator_view(page, processes, settings):
         workload_changed,
     )
 
+    def pause_animation():
+        settings["playback_token"] = None
+
+        if engine is not None:
+            engine.pause()
+
+    def refresh_controls():
+        build()
+        page.update()
+
+    def controls_available():
+        if editor_busy():
+            message.value = "Finish editing the workload first."
+            page.update()
+            return False
+
+        message.value = ""
+        return True
+
+    def resume_animation():
+        if engine is None:
+            return
+
+        if not controls_available():
+            return
+
+        pause_animation()
+        engine.play()
+
+        token = object()
+        settings["playback_token"] = token
+
+        build()
+        page.update()
+
+        page.run_task(animate, engine, token)
+
+    toolbar, sync_controls = playback_controls(
+        page=page,
+        get_engine=lambda: engine,
+        resume=resume_animation,
+        pause=pause_animation,
+        refresh=refresh_controls,
+        can_play=controls_available,
+    )
+
     def statistics():
         values = [
             ("Avg. waiting", "average_waiting"),
@@ -361,6 +410,7 @@ def simulator_view(page, processes, settings):
                     heading(t.ALGORITHM_NAMES[selected]),
                     caption("CPU execution timeline"),
                     timeline_area,
+                    toolbar,
                     divider(),
                     statistics(),
                     divider(),
