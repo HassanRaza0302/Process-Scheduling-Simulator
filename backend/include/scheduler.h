@@ -52,4 +52,8 @@ bool run_rr(Process processes[], int count, int quantum, ScheduleResult *result)
 
 bool run_mlfq(Process processes[], int count, ScheduleResult *result);
 
+bool run_priority_preemptive(Process processes[], int count, ScheduleResult *result);
+
+bool run_priority_rr(Process processes[], int count, int quantum, ScheduleResult *result);
+
 #endif

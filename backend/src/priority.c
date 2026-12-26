@@ -89,3 +89,90 @@ bool run_priority(Process processes[], int count,
 
     return true;
 }
+
+bool run_priority_preemptive(Process p[], int count,
+                             ScheduleResult *result)
+{
+    if (!validate_workload(p, count) ||
+        !result || !result->blocks ||
+        result->block_count != 0 ||
+        result->total_time != 0)
+        return false;
+
+    bool done[MAX_PROCESSES] = {false};
+
+    int now = 0;
+    int finished = 0;
+
+    for (int i = 0; i < count; i++) {
+        process_init(&p[i], p[i].pid,
+                     p[i].arrival_time,
+                     p[i].burst_time,
+                     p[i].priority);
+    }
+
+    while (finished < count) {
+        int i = select_highest_priority(
+            p, done, count, now
+        );
+
+        if (i < 0) {
+            int next = MAX_TIME;
+
+            for (int j = 0; j < count; j++) {
+                if (!done[j] && p[j].arrival_time < next)
+                    next = p[j].arrival_time;
+            }
+
+            if (!add_gantt_block(result, IDLE_PID,
+                                 now, next))
+                return false;
+
+            now = next;
+            continue;
+        }
+
+        Process *job = &p[i];
+
+        if (!job->has_started) {
+            job->start_time = now;
+            job->has_started = true;
+        }
+
+        job->state = RUNNING;
+
+        // Only a strictly higher priority can interrupt this turn.
+        int end = now + job->remaining_time;
+
+        for (int j = 0; j < count; j++) {
+            if (p[j].arrival_time > now &&
+                p[j].arrival_time < end &&
+                p[j].priority < job->priority) {
+
+                end = p[j].arrival_time;
+            }
+        }
+
+        if (!add_gantt_block(result, job->pid,
+                             now, end))
+            return false;
+
+        job->remaining_time -= end - now;
+
+        now = end;
+
+        if (job->remaining_time == 0) {
+            job->completion_time = now;
+            job->state = TERMINATED;
+
+            done[i] = true;
+            finished++;
+        } else {
+            job->state = READY;
+        }
+    }
+
+    calculate_metrics(p, count, result);
+
+    return true;
+}
