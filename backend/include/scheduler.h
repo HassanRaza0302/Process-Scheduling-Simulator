@@ -47,4 +47,6 @@ bool run_srtn(Process processes[], int count, ScheduleResult *result);
 
 bool run_priority(Process processes[], int count, ScheduleResult *result);
 
+bool run_rr(Process processes[], int count, int quantum, ScheduleResult *result);
+
 #endif
