@@ -1,7 +1,7 @@
 CC := gcc
 CFLAGS := -std=c17 -Wall -Wextra -Wpedantic -g
-CPPFLAGS := -Ibackend/include
-LDLIBS := -lm -pthread
+CPPFLAGS := -Ibackend/include $(shell pkg-config --cflags json-c)
+LDLIBS := -lm -pthread $(shell pkg-config --libs json-c)
 
 BUILD := build/engine
 SRC := backend/src
@@ -9,11 +9,11 @@ TEST_DIR := tests
 
 .RECIPEPREFIX := >
 
-MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation
+MODULES := process scheduler queue fcfs sjf srtn priority rr mlfq simulation request response
 
 OBJECTS := $(addprefix $(BUILD)/,$(addsuffix .o,$(MODULES)))
 
-TEST_NAMES := process fcfs sjf srtn priority rr mlfq simulation
+TEST_NAMES := process fcfs sjf srtn priority rr mlfq simulation request response
 
 TESTS := $(addprefix $(BUILD)/,$(addsuffix _test,$(TEST_NAMES)))
 
