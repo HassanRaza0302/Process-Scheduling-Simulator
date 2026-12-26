@@ -10,6 +10,7 @@ typedef struct {
     int pid;
     int start;
     int end;
+    int queue_level;
 } GanttBlock;
 
 typedef struct {
@@ -48,5 +49,7 @@ bool run_srtn(Process processes[], int count, ScheduleResult *result);
 bool run_priority(Process processes[], int count, ScheduleResult *result);
 
 bool run_rr(Process processes[], int count, int quantum, ScheduleResult *result);
+
+bool run_mlfq(Process processes[], int count, ScheduleResult *result);
 
 #endif

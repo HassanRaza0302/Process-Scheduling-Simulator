@@ -54,7 +54,8 @@ bool add_gantt_block(ScheduleResult *result,
     result->blocks[result->block_count++] = (GanttBlock){
         .pid = pid,
         .start = start,
-        .end = end
+        .end = end,
+        .queue_level = -1
     };
 
     if (pid == IDLE_PID)
