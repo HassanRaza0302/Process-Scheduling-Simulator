@@ -3,6 +3,7 @@ import asyncio
 import flet as ft
 
 from frontend.playback import PlaybackEngine
+from frontend.components.ready_queue import ready_queue
 from frontend.components.process_monitor import process_monitor
 from frontend.components.playback_controls import playback_controls
 from frontend.components.timeline import animated_timeline
@@ -34,6 +35,7 @@ def simulator_view(page, processes, settings):
     engine = None
     timeline_area = ft.Container()
     monitor_area = ft.Container()
+    queue_area = ft.Container(visible=False)
     statistics_area = ft.Container()
     monitor_title = heading("Process timings")
 
@@ -48,6 +50,13 @@ def simulator_view(page, processes, settings):
 
     def refresh_timeline():
         sync_controls()
+
+        if engine is not None and not engine.finished:
+            queue_area.visible = True
+            queue_area.content = ready_queue(engine)
+        else:
+            queue_area.visible = False
+            queue_area.content = None
 
         if engine is not None and not engine.finished:
             monitor_title.value = "Live process monitor"
@@ -468,6 +477,7 @@ def simulator_view(page, processes, settings):
                     caption("CPU execution timeline"),
                     timeline_area,
                     toolbar,
+                    queue_area,
                     divider(),
                     statistics_area,
                     divider(),

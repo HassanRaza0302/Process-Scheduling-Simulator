@@ -306,3 +306,79 @@ class PlaybackEngine:
             )
 
         return f"P{pid} is running."
+
+    def ordered_ready_queue(self):
+        ready = self.ready_processes()
+
+        original_order = {
+            p["pid"]: index
+            for index, p in enumerate(self.processes)
+        }
+
+        def arrival_key(p):
+            return (
+                p["arrival"],
+                original_order[p["pid"]],
+            )
+
+        if self.algorithm == "FCFS":
+            return sorted(ready, key=arrival_key)
+
+        if self.algorithm == "SJF":
+            return sorted(
+                ready,
+                key=lambda p: (
+                    p["burst"],
+                    p["arrival"],
+                    original_order[p["pid"]],
+                ),
+            )
+
+        if self.algorithm == "SRTN":
+            return sorted(
+                ready,
+                key=lambda p: (
+                    p["remaining"],
+                    p["arrival"],
+                    original_order[p["pid"]],
+                ),
+            )
+
+        if self.algorithm == "Priority":
+            return sorted(
+                ready,
+                key=lambda p: (
+                    p["priority"],
+                    p["arrival"],
+                    original_order[p["pid"]],
+                ),
+            )
+
+        if self.algorithm == "RR":
+            def queue_position(p):
+                history = self.execution[p["pid"]]
+
+                completed_slices = bisect_right(
+                    history["ends"],
+                    self.current_time,
+                )
+
+                if completed_slices == 0:
+                    return (
+                        p["arrival"],
+                        0,
+                        original_order[p["pid"]],
+                    )
+
+                last_end = history["ends"][completed_slices - 1]
+
+                return (
+                    last_end,
+                    1,
+                    original_order[p["pid"]],
+                )
+
+            return sorted(ready, key=queue_position)
+
+        # MLFQ needs separate queue histories for exact ordering.
+        return sorted(ready, key=lambda p: p["pid"])
