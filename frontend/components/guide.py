@@ -24,9 +24,13 @@ GUIDE = {
         "the current process."
     ),
     "Priority": (
-        "Non-preemptive",
-        "The available process with the lowest numerical priority "
-        "value runs first. Equal priorities use arrival order."
+        "Configurable",
+        "Lower numbers indicate higher priority. In non-preemptive "
+        "mode, the running process finishes first. Preemptive mode "
+        "allows a higher-priority arrival to interrupt it. "
+        "Round Robin shares CPU time among equal priorities. "
+        "Aging gradually improves the priority of waiting processes "
+        "to reduce starvation."
     ),
     "RR": (
         "Preemptive",

@@ -1,6 +1,6 @@
 """Reconstruct scheduling progress from the backend timeline."""
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 
 
 class PlaybackEngine:
@@ -251,61 +251,16 @@ class PlaybackEngine:
 
         return busy / self.current_time * 100
 
+    def effective_priority(self, process, waiting):
+        interval = self.result.get("aging_interval", 0)
+        gain = waiting // interval if interval else 0
+
+        return max(0, process["priority"] - gain)
+
     def status_message(self):
-        if self.finished:
-            return "All processes have completed."
+        from frontend.decisions import explain
 
-        block = self.current_block()
-
-        if block is None or block["pid"] == 0:
-            return "CPU is idle. Waiting for the next arrival."
-
-        pid = block["pid"]
-
-        process = next(
-            p for p in self.processes
-            if p["pid"] == pid
-        )
-
-        remaining = self.remaining_time(process)
-
-        if self.algorithm == "FCFS":
-            return (
-                f"P{pid} is running in arrival order. "
-                f"{remaining} time units remaining."
-            )
-
-        if self.algorithm == "SJF":
-            return (
-                f"P{pid} was selected for its shortest "
-                f"available burst time."
-            )
-
-        if self.algorithm == "SRTN":
-            return (
-                f"P{pid} has the shortest remaining time "
-                f"of {remaining} units."
-            )
-
-        if self.algorithm == "Priority":
-            return (
-                f"P{pid} was selected with priority "
-                f"{process['priority']}."
-            )
-
-        if self.algorithm == "RR":
-            return (
-                f"P{pid} is using its CPU time slice. "
-                f"Quantum: {self.result['quantum']}."
-            )
-
-        if self.algorithm == "MLFQ":
-            return (
-                f"P{pid} is executing in queue "
-                f"Q{block['queue_level']}."
-            )
-
-        return f"P{pid} is running."
+        return explain(self)
 
     def ordered_ready_queue(self):
         ready = self.ready_processes()
@@ -345,14 +300,34 @@ class PlaybackEngine:
             )
 
         if self.algorithm == "Priority":
-            return sorted(
-                ready,
-                key=lambda p: (
-                    p["priority"],
-                    p["arrival"],
+            def priority_key(p):
+                stamp = (p["arrival"], 0)
+
+                if self.result.get("priority_mode") == "rr":
+                    q = self.result["quantum"]
+                    full = p["executed"] // q * q
+
+                    if full:
+                        # An interruption preserves the unfinished turn.
+                        h = self.execution[p["pid"]]
+
+                        n = bisect_left(
+                            h["cumulative"], full
+                        )
+
+                        expiry = h["ends"][n - 1] - (
+                            h["cumulative"][n] - full
+                        )
+
+                        stamp = (expiry, 1)
+
+                return (
+                    self.effective_priority(p, p["waiting"]),
+                    stamp,
                     original_order[p["pid"]],
-                ),
-            )
+                )
+
+            return sorted(ready, key=priority_key)
 
         if self.algorithm == "RR":
             def queue_position(p):

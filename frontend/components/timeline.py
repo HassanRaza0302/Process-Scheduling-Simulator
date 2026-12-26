@@ -227,6 +227,28 @@ def animated_timeline(engine, width):
         controls=[
             indicators,
             chart,
-            caption(engine.status_message()),
+            ft.Container(
+                padding=ft.Padding.symmetric(vertical=4),
+                content=ft.Row(
+                    spacing=9,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Container(
+                            width=3,
+                            height=20,
+                            border_radius=2,
+                            bgcolor=t.ACCENT,
+                        ),
+                        ft.Container(
+                            expand=True,
+                            content=text(
+                                engine.status_message(),
+                                13,
+                                t.TEXT,
+                            ),
+                        ),
+                    ],
+                ),
+            ),
         ],
     )

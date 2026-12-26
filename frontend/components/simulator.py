@@ -238,14 +238,16 @@ def simulator_view(page, processes, settings):
                             active_color=t.ACCENT,
                             on_change=toggle_aging,
                         ),
-                        aging_interval,
                     ],
                 ),
-                ft.Container(
-                    visible=aging_enabled,
-                    content=caption(
-                        "Waiting improves priority at each interval."
-                    ),
+                ft.Row(
+                    spacing=10,
+                    wrap=True,
+                    visible=aging_enabled or priority_mode == "rr",
+                    controls=[
+                        aging_interval,
+                        quantum,
+                    ],
                 ),
             ],
         )
@@ -364,8 +366,9 @@ def simulator_view(page, processes, settings):
         active = selected == key
 
         return ft.Container(
-            padding=10,
+            padding=8,
             border_radius=4,
+            alignment=ft.Alignment.CENTER,
             bgcolor=t.ACCENT_DARK if active else t.SURFACE,
             on_click=lambda e: choose_algorithm(key),
             content=text(
@@ -586,25 +589,36 @@ def simulator_view(page, processes, settings):
 
         refresh_timeline()
 
-        algorithm_selector = ft.Row(
-            spacing=7,
-            wrap=True,
+        algorithm_selector = ft.Column(
+            spacing=5,
             controls=[
-                algorithm_button(key)
-                for key in t.ALGORITHM_NAMES
+                ft.Row(
+                    spacing=5,
+                    controls=[
+                        ft.Container(
+                            expand=True,
+                            content=algorithm_button(key),
+                        )
+                        for key in group
+                    ],
+                )
+                for group in (
+                    ("FCFS", "SJF", "SRTN"),
+                    ("Priority", "RR", "MLFQ"),
+                )
             ],
         )
 
         process_panel = panel(
             ft.Column(
-                spacing=15,
+                spacing=8,
                 controls=[
                     editor,
                     divider(),
                     caption("Scheduling algorithm"),
                     algorithm_selector,
                     priority_controls(),
-                    quantum,
+                    *([quantum] if selected == "RR" else []),
                     ft.Row(
                         spacing=10,
                         controls=[
@@ -628,7 +642,7 @@ def simulator_view(page, processes, settings):
 
         execution_panel = panel(
             ft.Column(
-                spacing=15,
+                spacing=11,
                 controls=[
                     heading(t.ALGORITHM_NAMES[selected]),
                     caption("CPU execution timeline"),
