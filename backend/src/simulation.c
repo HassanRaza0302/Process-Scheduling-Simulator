@@ -66,7 +66,14 @@ bool run_simulation(Simulation *simulation)
             break;
 
         case ALGO_PRIORITY:
-            success = run_priority(p, count, result);
+            success = run_priority_mode(
+                p,
+                count,
+                simulation->priority_mode,
+                simulation->quantum,
+                simulation->aging_interval,
+                result
+            );
             break;
 
         case ALGO_RR:
@@ -124,7 +131,10 @@ void free_simulations(Simulation simulations[])
     }
 }
 
-bool compare_algorithms(const Process processes[],
+bool compare_with_priority(
+                        PriorityMode priority_mode,
+                        int aging_interval,
+                        const Process processes[],
                         int count,
                         int quantum,
                         Simulation simulations[])
@@ -159,6 +169,8 @@ bool compare_algorithms(const Process processes[],
         simulations[i].algorithm = (Algorithm)i;
         simulations[i].process_count = count;
         simulations[i].quantum = quantum;
+        simulations[i].priority_mode = priority_mode;
+        simulations[i].aging_interval = aging_interval;
 
         // Each scheduling algorithm modifies its own copy.
         memcpy(simulations[i].processes,
@@ -219,4 +231,19 @@ bool compare_algorithms(const Process processes[],
         free_simulations(simulations);
 
     return success;
+}
+
+bool compare_algorithms(const Process processes[],
+                        int count,
+                        int quantum,
+                        Simulation simulations[])
+{
+    return compare_with_priority(
+        PRIORITY_NONPREEMPTIVE,
+        0,
+        processes,
+        count,
+        quantum,
+        simulations
+    );
 }

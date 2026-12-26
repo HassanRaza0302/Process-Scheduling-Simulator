@@ -126,6 +126,26 @@ static json_object *result_json(const Simulation *s)
              json_object_new_double(r->cpu_utilization)))
         goto fail;
 
+    if (s->algorithm == ALGO_PRIORITY) {
+        const char *mode = "nonpreemptive";
+
+        if (s->priority_mode == PRIORITY_PREEMPTIVE)
+            mode = "preemptive";
+        else if (s->priority_mode == PRIORITY_RR)
+            mode = "rr";
+
+        if (!put(o, "priority_mode",
+                 json_object_new_string(mode)) ||
+            !put(o, "aging_interval",
+                 json_object_new_int(s->aging_interval)))
+            goto fail;
+
+        if (s->priority_mode == PRIORITY_RR &&
+            !put(o, "quantum",
+                 json_object_new_int(s->quantum)))
+            goto fail;
+    }
+
     if (s->algorithm == ALGO_RR &&
         !put(o, "quantum", json_object_new_int(s->quantum)))
         goto fail;

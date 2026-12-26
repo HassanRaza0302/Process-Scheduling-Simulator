@@ -19,6 +19,8 @@ typedef struct {
     Process processes[MAX_PROCESSES];
     int process_count;
     int quantum;
+    PriorityMode priority_mode;
+    int aging_interval;
 } SimulationRequest;
 
 bool parse_request(const char *message,

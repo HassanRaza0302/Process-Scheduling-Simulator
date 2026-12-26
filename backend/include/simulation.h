@@ -2,6 +2,7 @@
 #define SIMULATION_H
 
 #include "scheduler.h"
+#include "priority_policy.h"
 #include <pthread.h>
 
 typedef enum {
@@ -19,6 +20,8 @@ typedef struct {
     Process processes[MAX_PROCESSES];
     int process_count;
     int quantum;
+    PriorityMode priority_mode;
+    int aging_interval;
     ScheduleResult result;
     bool success;
 } Simulation;
@@ -43,5 +46,14 @@ bool compare_algorithms(const Process processes[],
                         Simulation simulations[]);
 
 void free_simulations(Simulation simulations[]);
+
+bool compare_with_priority(
+    PriorityMode priority_mode,
+    int aging_interval,
+    const Process processes[],
+    int count,
+    int quantum,
+    Simulation simulations[]
+);
 
 #endif

@@ -137,7 +137,9 @@ def send_request(request):
                 process.stderr.close()
 
 
-def run_algorithm(algorithm, processes, quantum=2):
+def run_algorithm(algorithm, processes, quantum=2,
+                  priority_mode="nonpreemptive",
+                  aging_interval=0):
     if algorithm not in ALGORITHMS:
         raise SimulationError(
             f"Unknown algorithm: {algorithm}"
@@ -148,6 +150,8 @@ def run_algorithm(algorithm, processes, quantum=2):
         "mode": "single",
         "algorithm": algorithm,
         "quantum": quantum,
+        "priority_mode": priority_mode,
+        "aging_interval": aging_interval,
         "processes": processes,
     }
 
@@ -162,11 +166,15 @@ def run_algorithm(algorithm, processes, quantum=2):
     return response["results"][0]
 
 
-def compare_all(processes, quantum=2):
+def compare_all(processes, quantum=2,
+                priority_mode="nonpreemptive",
+                aging_interval=0):
     request = {
         "version": 1,
         "mode": "compare",
         "quantum": quantum,
+        "priority_mode": priority_mode,
+        "aging_interval": aging_interval,
         "processes": processes,
     }
 

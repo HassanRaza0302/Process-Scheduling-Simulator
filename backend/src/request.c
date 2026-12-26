@@ -83,6 +83,25 @@ static const char *decode(json_object *root,
         !integer(root, "quantum", 1, &r->quantum))
         return "Quantum must be a positive integer.";
 
+    r->priority_mode = PRIORITY_NONPREEMPTIVE;
+    r->aging_interval = 0;
+
+    if (json_object_object_get_ex(root, "priority_mode", &v)) {
+        if (matches(root, "priority_mode", "nonpreemptive")) {
+            r->priority_mode = PRIORITY_NONPREEMPTIVE;
+        } else if (matches(root, "priority_mode", "preemptive")) {
+            r->priority_mode = PRIORITY_PREEMPTIVE;
+        } else if (matches(root, "priority_mode", "rr")) {
+            r->priority_mode = PRIORITY_RR;
+        } else {
+            return "Unknown priority scheduling mode.";
+        }
+    }
+
+    if (json_object_object_get_ex(root, "aging_interval", &v) &&
+        !integer(root, "aging_interval", 0, &r->aging_interval))
+        return "Aging interval must be a non-negative integer.";
+
     json_object *rows = NULL;
 
     if (!json_object_object_get_ex(root, "processes", &rows) ||

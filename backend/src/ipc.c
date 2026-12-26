@@ -106,6 +106,8 @@ static json_object *execute_single(
     simulation.algorithm = request->algorithm;
     simulation.process_count = request->process_count;
     simulation.quantum = request->quantum;
+    simulation.priority_mode = request->priority_mode;
+    simulation.aging_interval = request->aging_interval;
 
     memcpy(simulation.processes,
            request->processes,
@@ -129,7 +131,10 @@ static json_object *execute_comparison(
 {
     Simulation simulations[ALGORITHM_COUNT] = {0};
 
-    if (!compare_algorithms(request->processes,
+    if (!compare_with_priority(
+                            request->priority_mode,
+                            request->aging_interval,
+                            request->processes,
                             request->process_count,
                             request->quantum,
                             simulations)) {
